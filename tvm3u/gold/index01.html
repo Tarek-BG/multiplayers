@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>IPTV Diagnostics</title>
+<style>
+  body{background:#111;color:#ddd;font-family:monospace;padding:12px}
+  h1{font-size:16px;color:#4af}
+  input{width:640px;background:#222;border:1px solid #444;color:#fff;padding:6px;font-size:13px}
+  button{background:#007bff;border:0;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer}
+  pre{background:#000;padding:10px;border:1px solid #333;white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto}
+  video{width:640px;background:#000;margin-top:8px}
+  .ok{color:#5f5} .bad{color:#f55} .warn{color:#fc5}
+</style>
+<!-- If either of these is blocked by your network, EVERYTHING fails silently.
+     If the diagnostics say "undefined", download the files and use local paths. -->
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js"></script>
+</head>
+<body>
+<h1>IPTV Diagnostics</h1>
+<pre id="env"></pre>
+<input id="url" value="http://g4.power360.net:8080/820377273745/820377273745/2">
+<button onclick="probe()">Probe &amp; Play</button>
+<video id="v" controls muted autoplay playsinline></video>
+<pre id="log"></pre>
+
+<script>
+const envEl = document.getElementById('env');
+const logEl = document.getElementById('log');
+const v = document.getElementById('v');
+
+function env(label, ok, text){
+  const c = ok === true ? 'ok' : ok === false ? 'bad' : 'warn';
+  envEl.innerHTML += `<span class="${c}">${label}: ${text}</span>\n`;
+}
+function log(msg){
+  logEl.textContent += msg + '\n';
+  console.log(msg);
+}
+
+/* ---------- 1. Environment ---------- */
+env('page origin', null, location.origin);
+env('isSecureContext', null, window.isSecureContext);
+env('hls.js loaded', typeof Hls !== 'undefined', typeof Hls);
+env('mpegts.js loaded', typeof mpegts !== 'undefined', typeof mpegts);
+env('MediaSource', typeof MediaSource !== 'undefined', typeof MediaSource);
+if (typeof MediaSource !== 'undefined') {
+  const ms = (t) => MediaSource.isTypeSupported(t);
+  env('MSE H.264 + AAC', ms('video/mp4; codecs="avc1.42E01E,mp4a.40.2"'),
+      ms('video/mp4; codecs="avc1.42E01E,mp4a.40.2"'));
+  env('MSE HEVC (hvc1)', ms('video/mp4; codecs="hvc1.1.6.L93.B0"'),
+      ms('video/mp4; codecs="hvc1.1.6.L93.B0"'));
+  env('MSE AC-3 audio', ms('audio/mp4; codecs="ac-3"'),
+      ms('audio/mp4; codecs="ac-3"'));
+  env('MSE MP2 audio', ms('audio/mp4; codecs="mp4a.6B"'),
+      ms('audio/mp4; codecs="mp4a.6B"'));
+}
+
+/* ---------- 2. Probe the URL ---------- */
+async function probe(){
+  logEl.textContent = '';
+  const url = document.getElementById('url').value.trim();
+
+  // Fetch headers only (abort after 4 s — live streams never finish)
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(), 4000);
+  try {
+    const r = await fetch(url, { signal: ac.signal });
+    log('HTTP ' + r.status + ' ' + r.statusText);
+    log('content-type        : ' + r.headers.get('content-type'));
+    log('content-length      : ' + r.headers.get('content-length'));
+    log('access-control-allow-origin: ' + r.headers.get('access-control-allow-origin'));
+    ac.abort();
+  } catch (e) {
+    if (e.name === 'AbortError') log('fetch headers OK (aborted body — normal for live).');
+    else log('FETCH FAILED -> ' + e.name + ': ' + e.message +
+             '\n   If this is "Failed to fetch", the request never reached the server' +
+             '\n   (CORS, mixed content, Private Network Access, or a blocked host).');
+  }
+
+  // Now try mpegts.js and print the codec it detects
+  if (typeof mpegts === 'undefined') {
+    log('mpegts.js is NOT loaded — cannot play. See step 3 below.');
+    return;
+  }
+  const player = mpegts.createPlayer(
+    { type: 'mpegts', isLive: true, url },
+    { enableStashBuffer: false }
+  );
+  player.attachMediaElement(v);
+  player.on(mpegts.Events.MEDIA_INFO, (info) => {
+    log('--- MEDIA_INFO ---');
+    log('mimeType   : ' + info.mimeType);
+    log('videoCodec : ' + info.videoCodec);
+    log('audioCodec : ' + info.audioCodec);
+    log('width x height: ' + info.width + ' x ' + info.height);
+    log('fps        : ' + info.fps);
+    log('---');
+    log('If videoCodec is "HEVC"/"h265" or audioCodec is "AC-3"/"MP2", the browser' +
+        ' CANNOT decode it. mpegts.js only supports H.264 + AAC/MP3.');
+  });
+  player.on(mpegts.Events.ERROR, (type, detail) => {
+    log('MPEGTS ERROR type=' + type + ' detail=' + detail);
+  });
+  player.load();
+  player.play().catch(e => log('play() rejected: ' + e.message));
+}
+</script>
+</body>
+</html>

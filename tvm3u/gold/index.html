@@ -1,111 +1,121 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<title>IPTV Diagnostics</title>
-<style>
-  body{background:#111;color:#ddd;font-family:monospace;padding:12px}
-  h1{font-size:16px;color:#4af}
-  input{width:640px;background:#222;border:1px solid #444;color:#fff;padding:6px;font-size:13px}
-  button{background:#007bff;border:0;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer}
-  pre{background:#000;padding:10px;border:1px solid #333;white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto}
-  video{width:640px;background:#000;margin-top:8px}
-  .ok{color:#5f5} .bad{color:#f55} .warn{color:#fc5}
-</style>
-<!-- If either of these is blocked by your network, EVERYTHING fails silently.
-     If the diagnostics say "undefined", download the files and use local paths. -->
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js"></script>
+    <meta charset="UTF-8">
+    <title>Local IPTV Player</title>
+    <!-- 完全本地加载，不依赖 CDN -->
+    <script src="hls.min.js"></script>
+    <script src="mpegts.min.js"></script>
+    <style>
+        body { background: #111; color: #ddd; font-family: sans-serif; padding: 20px; }
+        #status { color: #fc5; margin: 10px 0; font-size: 14px; min-height: 20px; }
+        video { width: 100%; max-width: 960px; background: #000; }
+        input { width: 70%; padding: 8px; font-size: 14px; background: #222; border: 1px solid #444; color: #fff; }
+        button { padding: 8px 20px; font-size: 14px; background: #007bff; border: 0; color: #fff; cursor: pointer; }
+    </style>
 </head>
 <body>
-<h1>IPTV Diagnostics</h1>
-<pre id="env"></pre>
-<input id="url" value="http://g4.power360.net:8080/820377273745/820377273745/2">
-<button onclick="probe()">Probe &amp; Play</button>
-<video id="v" controls muted autoplay playsinline></video>
-<pre id="log"></pre>
+    <h2>Local IPTV Player (via Proxy)</h2>
+    <p>
+        <!-- 通过本地代理访问你的流。代理会解决 CORS 问题。 -->
+        <input id="streamUrl" value="http://localhost:3000/stream/820377273745/820377273745/2" size="80">
+        <button onclick="play()">Play</button>
+    </p>
+    <div id="status">Ready.</div>
+    <video id="video" controls autoplay muted playsinline></video>
 
-<script>
-const envEl = document.getElementById('env');
-const logEl = document.getElementById('log');
-const v = document.getElementById('v');
+    <script>
+        const video = document.getElementById('video');
+        const statusEl = document.getElementById('status');
+        let hlsPlayer = null;
+        let tsPlayer = null;
 
-function env(label, ok, text){
-  const c = ok === true ? 'ok' : ok === false ? 'bad' : 'warn';
-  envEl.innerHTML += `<span class="${c}">${label}: ${text}</span>\n`;
-}
-function log(msg){
-  logEl.textContent += msg + '\n';
-  console.log(msg);
-}
+        function setStatus(msg, isError = false) {
+            statusEl.textContent = msg;
+            statusEl.style.color = isError ? '#f55' : '#fc5';
+            if (isError) console.error(msg);
+        }
 
-/* ---------- 1. Environment ---------- */
-env('page origin', null, location.origin);
-env('isSecureContext', null, window.isSecureContext);
-env('hls.js loaded', typeof Hls !== 'undefined', typeof Hls);
-env('mpegts.js loaded', typeof mpegts !== 'undefined', typeof mpegts);
-env('MediaSource', typeof MediaSource !== 'undefined', typeof MediaSource);
-if (typeof MediaSource !== 'undefined') {
-  const ms = (t) => MediaSource.isTypeSupported(t);
-  env('MSE H.264 + AAC', ms('video/mp4; codecs="avc1.42E01E,mp4a.40.2"'),
-      ms('video/mp4; codecs="avc1.42E01E,mp4a.40.2"'));
-  env('MSE HEVC (hvc1)', ms('video/mp4; codecs="hvc1.1.6.L93.B0"'),
-      ms('video/mp4; codecs="hvc1.1.6.L93.B0"'));
-  env('MSE AC-3 audio', ms('audio/mp4; codecs="ac-3"'),
-      ms('audio/mp4; codecs="ac-3"'));
-  env('MSE MP2 audio', ms('audio/mp4; codecs="mp4a.6B"'),
-      ms('audio/mp4; codecs="mp4a.6B"'));
-}
+        function stop() {
+            if (hlsPlayer) { try { hlsPlayer.destroy(); } catch(e){} hlsPlayer = null; }
+            if (tsPlayer) { try { tsPlayer.destroy(); } catch(e){} tsPlayer = null; }
+            video.removeAttribute('src');
+            video.load();
+        }
 
-/* ---------- 2. Probe the URL ---------- */
-async function probe(){
-  logEl.textContent = '';
-  const url = document.getElementById('url').value.trim();
+        function play() {
+            stop();
+            const url = document.getElementById('streamUrl').value.trim();
+            if (!url) return;
 
-  // Fetch headers only (abort after 4 s — live streams never finish)
-  const ac = new AbortController();
-  setTimeout(() => ac.abort(), 4000);
-  try {
-    const r = await fetch(url, { signal: ac.signal });
-    log('HTTP ' + r.status + ' ' + r.statusText);
-    log('content-type        : ' + r.headers.get('content-type'));
-    log('content-length      : ' + r.headers.get('content-length'));
-    log('access-control-allow-origin: ' + r.headers.get('access-control-allow-origin'));
-    ac.abort();
-  } catch (e) {
-    if (e.name === 'AbortError') log('fetch headers OK (aborted body — normal for live).');
-    else log('FETCH FAILED -> ' + e.name + ': ' + e.message +
-             '\n   If this is "Failed to fetch", the request never reached the server' +
-             '\n   (CORS, mixed content, Private Network Access, or a blocked host).');
-  }
+            // 判断是否是 HLS (m3u8)
+            if (url.includes('.m3u8')) {
+                if (typeof Hls === 'undefined') {
+                    setStatus('hls.min.js 未加载，请检查文件是否存在。', true);
+                    return;
+                }
+                if (Hls.isSupported()) {
+                    setStatus('正在通过 hls.js 连接...');
+                    hlsPlayer = new Hls();
+                    hlsPlayer.loadSource(url);
+                    hlsPlayer.attachMedia(video);
+                    hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => {
+                        setStatus('HLS 清单已解析，开始播放...');
+                        video.play().catch(e => setStatus('自动播放被阻止，请手动点击播放。', true));
+                    });
+                    hlsPlayer.on(Hls.Events.ERROR, (evt, data) => {
+                        if (data.fatal) {
+                            setStatus('HLS 错误: ' + data.details, true);
+                            stop();
+                        }
+                    });
+                } else {
+                    // Safari 原生支持 HLS
+                    video.src = url;
+                    video.play().catch(e => {});
+                    setStatus('使用浏览器原生 HLS 支持播放。');
+                }
+                return;
+            }
 
-  // Now try mpegts.js and print the codec it detects
-  if (typeof mpegts === 'undefined') {
-    log('mpegts.js is NOT loaded — cannot play. See step 3 below.');
-    return;
-  }
-  const player = mpegts.createPlayer(
-    { type: 'mpegts', isLive: true, url },
-    { enableStashBuffer: false }
-  );
-  player.attachMediaElement(v);
-  player.on(mpegts.Events.MEDIA_INFO, (info) => {
-    log('--- MEDIA_INFO ---');
-    log('mimeType   : ' + info.mimeType);
-    log('videoCodec : ' + info.videoCodec);
-    log('audioCodec : ' + info.audioCodec);
-    log('width x height: ' + info.width + ' x ' + info.height);
-    log('fps        : ' + info.fps);
-    log('---');
-    log('If videoCodec is "HEVC"/"h265" or audioCodec is "AC-3"/"MP2", the browser' +
-        ' CANNOT decode it. mpegts.js only supports H.264 + AAC/MP3.');
-  });
-  player.on(mpegts.Events.ERROR, (type, detail) => {
-    log('MPEGTS ERROR type=' + type + ' detail=' + detail);
-  });
-  player.load();
-  player.play().catch(e => log('play() rejected: ' + e.message));
-}
-</script>
+            // 其他情况全部当作 MPEG-TS 流处理（你的 /2 无后缀链接属于这种）
+            if (typeof mpegts === 'undefined') {
+                setStatus('mpegts.min.js 未加载，请检查文件是否存在。', true);
+                return;
+            }
+            if (!mpegts.getFeatureList().mseLivePlayback) {
+                setStatus('当前浏览器不支持 MSE 直播播放。', true);
+                return;
+            }
+
+            setStatus('正在通过 mpegts.js 连接 TS 流...');
+            tsPlayer = mpegts.createPlayer(
+                { type: 'mpegts', isLive: true, url: url },
+                { enableStashBuffer: false, liveBufferLatencyChasing: true }
+            );
+            tsPlayer.attachMediaElement(video);
+            tsPlayer.load();
+            tsPlayer.play().catch(e => setStatus('自动播放被阻止，请手动点击播放。', true));
+
+            // 打印编解码信息，这是判断能否播放的关键
+            tsPlayer.on(mpegts.Events.MEDIA_INFO, (info) => {
+                const vcodec = (info.videoCodec || '').toLowerCase();
+                const acodec = (info.audioCodec || '').toLowerCase();
+                const msg = `编解码: 视频=${info.videoCodec}, 音频=${info.audioCodec}`;
+                console.log(msg);
+                if (vcodec.includes('hevc') || vcodec.includes('h265')) {
+                    setStatus(msg + ' -> 浏览器无法解码 HEVC，请查看下方“第三步”。', true);
+                } else if (acodec.includes('ac-3') || acodec.includes('mp2')) {
+                    setStatus(msg + ' -> 音频编码不兼容，请查看下方“第三步”。', true);
+                } else {
+                    setStatus(msg + ' -> 编解码兼容，正在播放。');
+                }
+            });
+
+            tsPlayer.on(mpegts.Events.ERROR, (type, detail) => {
+                setStatus('TS 播放错误: ' + detail, true);
+            });
+        }
+    </script>
 </body>
 </html>
