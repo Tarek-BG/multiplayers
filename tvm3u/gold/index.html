@@ -2,271 +2,109 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>My TV Player</title>
-
-<!-- Real CDN host + real file paths. Without these, Hls/mpegts are undefined. -->
+<title>IPTV Diagnostics</title>
+<style>
+  body{background:#111;color:#ddd;font-family:monospace;padding:12px}
+  h1{font-size:16px;color:#4af}
+  input{width:640px;background:#222;border:1px solid #444;color:#fff;padding:6px;font-size:13px}
+  button{background:#007bff;border:0;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer}
+  pre{background:#000;padding:10px;border:1px solid #333;white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto}
+  video{width:640px;background:#000;margin-top:8px}
+  .ok{color:#5f5} .bad{color:#f55} .warn{color:#fc5}
+</style>
+<!-- If either of these is blocked by your network, EVERYTHING fails silently.
+     If the diagnostics say "undefined", download the files and use local paths. -->
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js"></script>
-
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
-  body, html { width: 100%; height: 100%; background: #000; color: #fff;
-               overflow: hidden; display: flex; flex-direction: column; }
-
-  /* Top bar */
-  .bar { background: #1a1a1a; padding: 8px 12px; display: flex; gap: 8px;
-         align-items: center; border-bottom: 1px solid #222; flex-wrap: wrap; }
-  .bar input[type=text], .bar input[type=password] {
-    background: #222; border: 1px solid #333; padding: 6px 10px; color: #fff;
-    border-radius: 4px; font-size: 13px; outline: none; }
-  .bar input:focus { border-color: #007bff; }
-  .bar button { background: #007bff; border: none; padding: 6px 14px; color: #fff;
-                border-radius: 4px; font-size: 13px; cursor: pointer; font-weight: bold; }
-  .bar button:hover { background: #0056b3; }
-  .bar button.ghost { background: #333; }
-  .bar button.ghost:hover { background: #444; }
-  .bar label { font-size: 12px; color: #aaa; display: flex; align-items: center; gap: 4px; }
-  #server { width: 190px; } #port { width: 70px; } #username { width: 130px; } #password { width: 130px; }
-  #directUrl { flex: 1; min-width: 220px; }
-
-  .app { display: flex; width: 100%; flex: 1; height: calc(100% - 84px); }
-  .video-wrap { flex: 1; height: 100%; background: #000; position: relative; }
-  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
-
-  .sidebar { width: 280px; height: 100%; background: #111; border-left: 1px solid #222;
-             display: flex; flex-direction: column; }
-  .sidebar-header { padding: 14px; background: #1a1a1a; font-size: 15px; font-weight: bold;
-                    text-align: center; border-bottom: 1px solid #222; }
-  .list { flex: 1; overflow-y: auto; list-style: none; }
-  .item { padding: 11px 14px; border-bottom: 1px solid #222; cursor: pointer; font-size: 14px;
-          transition: background .15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .item:hover { background: #222; }
-  .item.active { background: #007bff; color: #fff; font-weight: bold; }
-  #status { font-size: 12px; color: #888; padding: 0 4px; }
-</style>
 </head>
 <body>
-
-<!-- Row 1: Xtream login -->
-<div class="bar">
-  <input type="text" id="server" placeholder="Host" value="http://g4.power360.net">
-  <input type="text" id="port" placeholder="Port" value="8080">
-  <input type="text" id="username" placeholder="Username">
-  <input type="password" id="password" placeholder="Password">
-  <label><input type="checkbox" id="useProxy"> Use CORS proxy</label>
-  <button onclick="fetchPlaylist()">Load Playlist</button>
-  <span id="status"></span>
-</div>
-
-<!-- Row 2: play a stream URL directly (handy for testing) -->
-<div class="bar" style="padding-top:0;">
-  <input type="text" id="directUrl" placeholder="Or paste a stream URL, e.g. http://host:8080/user/pass/2">
-  <button class="ghost" onclick="playDirect()">Play URL</button>
-</div>
-
-<div class="app">
-  <div class="video-wrap">
-    <video id="videoPlayer" controls autoplay playsinline muted></video>
-  </div>
-  <div class="sidebar">
-    <div class="sidebar-header">Channels Lineup</div>
-    <ul class="list" id="channelList"></ul>
-  </div>
-</div>
+<h1>IPTV Diagnostics</h1>
+<pre id="env"></pre>
+<input id="url" value="http://g4.power360.net:8080/820377273745/820377273745/2">
+<button onclick="probe()">Probe &amp; Play</button>
+<video id="v" controls muted autoplay playsinline></video>
+<pre id="log"></pre>
 
 <script>
-'use strict';
+const envEl = document.getElementById('env');
+const logEl = document.getElementById('log');
+const v = document.getElementById('v');
 
-const videoElement = document.getElementById('videoPlayer');
-const listElement  = document.getElementById('channelList');
-const statusEl     = document.getElementById('status');
-
-let hlsInstance = null;
-let tsPlayer    = null;
-
-/* ---------------- proxy handling ----------------
-   corsproxy.io now returns 401 without a paid key, so the proxy is
-   OPTIONAL and OFF by default. With it off you must either serve this
-   page over http:// (not https://) or launch the browser with
-   --disable-web-security --user-data-dir=/tmp/tvprofile          */
-
-const proxied = (url) =>
-  `https://proxy.cors.dev/?url=${encodeURIComponent(url)}`;
-
-const useProxy = () => document.getElementById('useProxy').checked;
-const maybeProxy = (url) => (useProxy() ? proxied(url) : url);
-
-function setStatus(msg, isError) {
-  statusEl.textContent = msg;
-  statusEl.style.color = isError ? '#ff5555' : '#888';
-  if (isError) console.error(msg);
+function env(label, ok, text){
+  const c = ok === true ? 'ok' : ok === false ? 'bad' : 'warn';
+  envEl.innerHTML += `<span class="${c}">${label}: ${text}</span>\n`;
+}
+function log(msg){
+  logEl.textContent += msg + '\n';
+  console.log(msg);
 }
 
-/* ---------------- playlist loading ---------------- */
+/* ---------- 1. Environment ---------- */
+env('page origin', null, location.origin);
+env('isSecureContext', null, window.isSecureContext);
+env('hls.js loaded', typeof Hls !== 'undefined', typeof Hls);
+env('mpegts.js loaded', typeof mpegts !== 'undefined', typeof mpegts);
+env('MediaSource', typeof MediaSource !== 'undefined', typeof MediaSource);
+if (typeof MediaSource !== 'undefined') {
+  const ms = (t) => MediaSource.isTypeSupported(t);
+  env('MSE H.264 + AAC', ms('video/mp4; codecs="avc1.42E01E,mp4a.40.2"'),
+      ms('video/mp4; codecs="avc1.42E01E,mp4a.40.2"'));
+  env('MSE HEVC (hvc1)', ms('video/mp4; codecs="hvc1.1.6.L93.B0"'),
+      ms('video/mp4; codecs="hvc1.1.6.L93.B0"'));
+  env('MSE AC-3 audio', ms('audio/mp4; codecs="ac-3"'),
+      ms('audio/mp4; codecs="ac-3"'));
+  env('MSE MP2 audio', ms('audio/mp4; codecs="mp4a.6B"'),
+      ms('audio/mp4; codecs="mp4a.6B"'));
+}
 
-async function fetchPlaylist() {
-  let server = document.getElementById('server').value.trim();
-  const port = document.getElementById('port').value.trim();
-  const user = document.getElementById('username').value.trim();
-  const pass = document.getElementById('password').value.trim();
+/* ---------- 2. Probe the URL ---------- */
+async function probe(){
+  logEl.textContent = '';
+  const url = document.getElementById('url').value.trim();
 
-  if (!server || !user || !pass) {
-    alert('Please fill in Host, Username and Password.');
-    return;
-  }
-  if (!/^https?:\/\//i.test(server)) server = 'http://' + server;
-  server = server.replace(/\/+$/, '');
-
-  const portSuffix = port ? `:${port}` : '';
-  const targetUrl =
-    `${server}${portSuffix}/get.php` +
-    `?username=${encodeURIComponent(user)}` +
-    `&password=${encodeURIComponent(pass)}` +
-    `&type=m3u_plus&output=m3u_plus`;
-
-  listElement.innerHTML = "<li class='item'>Loading channels…</li>";
-  setStatus('Fetching playlist…');
-
+  // Fetch headers only (abort after 4 s — live streams never finish)
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(), 4000);
   try {
-    const res = await fetch(maybeProxy(targetUrl));
-    if (!res.ok) throw new Error(`HTTP ${res.status} while fetching playlist`);
-    const text = await res.text();
-
-    if (!text.includes('#EXTINF')) {
-      throw new Error('Response is not an M3U playlist (check host/port/credentials).');
-    }
-
-    const channels = parsePlaylist(text);
-    renderList(channels);
-    setStatus(`${channels.length} channel(s) loaded`);
-  } catch (err) {
-    console.error(err);
-    listElement.innerHTML =
-      "<li class='item' style='color:#f55'>Could not load playlist — see console.</li>";
-    setStatus('Load failed: ' + err.message +
-      ' — if this is a CORS error, run the browser with --disable-web-security ' +
-      'and leave the proxy unchecked.', true);
+    const r = await fetch(url, { signal: ac.signal });
+    log('HTTP ' + r.status + ' ' + r.statusText);
+    log('content-type        : ' + r.headers.get('content-type'));
+    log('content-length      : ' + r.headers.get('content-length'));
+    log('access-control-allow-origin: ' + r.headers.get('access-control-allow-origin'));
+    ac.abort();
+  } catch (e) {
+    if (e.name === 'AbortError') log('fetch headers OK (aborted body — normal for live).');
+    else log('FETCH FAILED -> ' + e.name + ': ' + e.message +
+             '\n   If this is "Failed to fetch", the request never reached the server' +
+             '\n   (CORS, mixed content, Private Network Access, or a blocked host).');
   }
-}
 
-function parsePlaylist(text) {
-  const out = [];
-  let name = '';
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line.startsWith('#EXTINF:')) {
-      const i = line.lastIndexOf(',');
-      if (i !== -1) name = line.substring(i + 1).trim();
-    } else if (/^https?:\/\//i.test(line)) {
-      if (name) { out.push({ name, url: line }); name = ''; }
-    }
-  }
-  return out;
-}
-
-/* ---------------- playback engine ---------------- */
-
-function stopPlayback() {
-  if (hlsInstance) { try { hlsInstance.destroy(); } catch (e) {} hlsInstance = null; }
-  if (tsPlayer)    { try { tsPlayer.pause(); tsPlayer.unload();
-                           tsPlayer.detachMediaElement(); tsPlayer.destroy(); }
-                     catch (e) {} tsPlayer = null; }
-  videoElement.removeAttribute('src');
-  try { videoElement.load(); } catch (e) {}
-}
-
-function safePlay() {
-  videoElement.play().catch(() => setStatus('Autoplay blocked — press play.'));
-}
-
-/**
- * Routing rules:
- *   .m3u8  -> hls.js (or native HLS on Safari)
- *   anything else -> MPEG-TS via mpegts.js
- * Xtream direct streams look like /user/pass/2 with NO extension,
- * which is exactly why the old code fell through to a raw <video src>
- * and the browser downloaded the stream instead of playing it.
- */
-function loadStream(rawUrl) {
-  stopPlayback();
-  const url = maybeProxy(rawUrl);
-
-  if (/\.m3u8(\?|$)/i.test(rawUrl)) {
-    if (window.Hls && Hls.isSupported()) {
-      hlsInstance = new Hls({ enableWorker: true, lowLatencyMode: true });
-      hlsInstance.loadSource(url);
-      hlsInstance.attachMedia(videoElement);
-      hlsInstance.on(Hls.Events.MANIFEST_PARSED, safePlay);
-      hlsInstance.on(Hls.Events.ERROR, (_evt, data) => {
-        if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          hlsInstance.recoverMediaError();
-        } else {
-          setStatus('HLS error: ' + data.details, true);
-          stopPlayback();
-        }
-      });
-    } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
-      videoElement.src = url;
-      videoElement.addEventListener('loadedmetadata', safePlay, { once: true });
-    } else {
-      setStatus('HLS is not supported in this browser.', true);
-    }
+  // Now try mpegts.js and print the codec it detects
+  if (typeof mpegts === 'undefined') {
+    log('mpegts.js is NOT loaded — cannot play. See step 3 below.');
     return;
   }
-
-  // Default: raw MPEG-TS
-  if (window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
-    tsPlayer = mpegts.createPlayer(
-      { type: 'mpegts', isLive: true, url },
-      {
-        enableStashBuffer: false,
-        liveBufferLatencyChasing: true,
-        autoCleanupSourceBuffer: true
-      }
-    );
-    tsPlayer.attachMediaElement(videoElement);
-    tsPlayer.load();
-    tsPlayer.play().catch(() => {});
-    tsPlayer.on(mpegts.Events.ERROR, (type, detail) => {
-      setStatus('TS error: ' + detail, true);
-    });
-  } else {
-    setStatus('MPEG-TS playback is not supported in this browser.', true);
-  }
-}
-
-function playDirect() {
-  const url = document.getElementById('directUrl').value.trim();
-  if (!url) return;
-  document.querySelectorAll('.item').forEach(el => el.classList.remove('active'));
-  setStatus('Playing direct URL…');
-  loadStream(url);
-}
-
-/* ---------------- sidebar ---------------- */
-
-function renderList(channels) {
-  listElement.innerHTML = '';
-  if (!channels.length) {
-    listElement.innerHTML = "<li class='item'>No channels found in playlist.</li>";
-    return;
-  }
-  channels.forEach((ch, index) => {
-    const li = document.createElement('li');
-    li.className = 'item';
-    li.textContent = ch.name;
-    li.title = ch.name;
-    li.onclick = () => {
-      document.querySelectorAll('.item').forEach(el => el.classList.remove('active'));
-      li.classList.add('active');
-      setStatus('Tuning: ' + ch.name);
-      loadStream(ch.url);
-    };
-    listElement.appendChild(li);
-    if (index === 0) { li.classList.add('active'); loadStream(ch.url); }
+  const player = mpegts.createPlayer(
+    { type: 'mpegts', isLive: true, url },
+    { enableStashBuffer: false }
+  );
+  player.attachMediaElement(v);
+  player.on(mpegts.Events.MEDIA_INFO, (info) => {
+    log('--- MEDIA_INFO ---');
+    log('mimeType   : ' + info.mimeType);
+    log('videoCodec : ' + info.videoCodec);
+    log('audioCodec : ' + info.audioCodec);
+    log('width x height: ' + info.width + ' x ' + info.height);
+    log('fps        : ' + info.fps);
+    log('---');
+    log('If videoCodec is "HEVC"/"h265" or audioCodec is "AC-3"/"MP2", the browser' +
+        ' CANNOT decode it. mpegts.js only supports H.264 + AAC/MP3.');
   });
+  player.on(mpegts.Events.ERROR, (type, detail) => {
+    log('MPEGTS ERROR type=' + type + ' detail=' + detail);
+  });
+  player.load();
+  player.play().catch(e => log('play() rejected: ' + e.message));
 }
 </script>
 </body>
