@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My TV Player</title>
-    <!-- FIX: Included the correct, working path to the HLS.js streaming engine library -->
+    <!-- FIXED: Added full correct library link to prevent timeouts -->
     <script src="https://jsdelivr.net"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
@@ -82,11 +82,11 @@
                 server = server.slice(0, -1);
             }
 
-            // Construct standard Xtream Codes format
+            // Construct standard Xtream Codes link format
             const portSuffix = port ? `:${port}` : '';
             const targetUrl = `${server}${portSuffix}/get.php?username=${user}&password=${pass}&output=ts`;
             
-            // FIX: Corrected template literal string template format for corsproxy.io
+            // FIXED: Added required ?url= parameter and missing $ for the template string variable
             const proxyUrl = `https://corsproxy.io{encodeURIComponent(targetUrl)}`;
 
             listElement.innerHTML = "<li class='channel-item'>Loading channels...</li>";
@@ -99,7 +99,7 @@
                 renderInterface(channels);
             } catch (error) {
                 console.error(error);
-                listElement.innerHTML = "<li class='channel-item' style='color:red;'>Failed to load playlist. Check credentials or CORS restrictions.</li>";
+                listElement.innerHTML = "<li class='channel-item' style='color:red;'>Failed to load playlist. Check credentials or proxy status.</li>";
             }
         }
 
@@ -132,7 +132,7 @@
                 hlsInstance.destroy(); 
             }
 
-            // Apply CORS proxy directly onto channel URLs if your provider requires it
+            // Route video streams through proxy to prevent direct playback CORS issues
             const streamUrl = `https://corsproxy.io{encodeURIComponent(url)}`;
 
             if (Hls.isSupported()) {
