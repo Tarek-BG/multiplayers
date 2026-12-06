@@ -4,14 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My TV Player</title>
-    <!-- Include the streaming decoder engine library -->
+    <!-- Included the working HLS.js streaming engine library -->
     <script src="https://jsdelivr.net"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
-        body, html { width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; display: flex; }
+        body, html { width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
         
+        /* Top Navigation Login Panel */
+        .login-panel { background: #1a1a1a; padding: 10px 15px; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid #222; flex-wrap: wrap; }
+        .login-panel input { background: #222; border: 1px solid #333; padding: 6px 10px; color: #fff; border-radius: 4px; font-size: 13px; outline: none; }
+        .login-panel input:focus { border-color: #007bff; }
+        .login-panel button { background: #007bff; border: none; padding: 6px 15px; color: #fff; border-radius: 4px; font-size: 13px; cursor: pointer; font-weight: bold; }
+        .login-panel button:hover { background: #0056b3; }
+
         /* Layout container splitting video and sidebar */
-        .app-container { display: flex; width: 100%; height: 100%; }
+        .app-container { display: flex; width: 100%; flex: 1; height: calc(100% - 50px); }
         .video-wrapper { flex: 1; height: 100%; background: #000; position: relative; }
         video { width: 100%; height: 100%; object-fit: contain; }
         
@@ -26,6 +33,15 @@
 </head>
 <body>
 
+    <!-- IPTV Server Login Panel -->
+    <div class="login-panel">
+        <input type="text" id="server" placeholder="Host (e.g., http://example.com)" value="http://power360.net">
+        <input type="text" id="port" placeholder="Port" value="8080">
+        <input type="text" id="username" placeholder="Username">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="fetchPlaylist()">Load Playlist</button>
+    </div>
+
     <div class="app-container">
         <!-- Main Video Screen Area -->
         <div class="video-wrapper">
@@ -36,7 +52,7 @@
         <div class="sidebar">
             <div class="sidebar-header">Channels Lineup</div>
             <ul class="channel-list" id="channelList">
-                <!-- Javascript will inject channels automatically here -->
+                <!-- JavaScript will inject channels automatically here -->
             </ul>
         </div>
     </div>
@@ -46,12 +62,48 @@
         const listElement = document.getElementById('channelList');
         let hlsInstance = null;
 
-        // Sample static raw M3U text block based directly on your working data
-        const rawM3uData = `#EXTM3U
-#EXTINF:-1 tvg-id="" tvg-name="TN-Wataniya1" tvg-logo="http://logo.novilka.net/logo/ww/watania_tn_1.png" group-title="TN-TUNISIA",TN-Wataniya1
-http://g4.power360.net:8080/820377273745/820377273745/2`
+        // 1. Fetch Playlist dynamically from constructed URL
+        async function fetchPlaylist() {
+            let server = document.getElementById('server').value.trim();
+            const port = document.getElementById('port').value.trim();
+            const user = document.getElementById('username').value.trim();
+            const pass = document.getElementById('password').value.trim();
 
-        // 1. Core Text Parsing Loop
+            if (!server || !user || !pass) {
+                alert("Please fill in Server, Username, and Password fields.");
+                return;
+            }
+
+            // Clean server URL formatting
+            if (!server.startsWith('http://') && !server.startsWith('https://')) {
+                server = 'http://' + server;
+            }
+            if (server.endsWith('/')) {
+                server = server.slice(0, -1);
+            }
+
+            // Construct standard Xtream Codes / M3U line format
+            const targetUrl = `${server}:${port}/get.php?username=${user}&password=${pass}&output=ts`;
+            
+            // CORS Note: Direct browser fetches to IPTV servers usually get blocked by CORS policy.
+            // We route through a public CORS proxy so your local browser can read the file data.
+            const proxyUrl = `https://corsproxy.io{encodeURIComponent(targetUrl)}`;
+
+            listElement.innerHTML = "<li class='channel-item'>Loading channels...</li>";
+
+            try {
+                const response = await fetch(proxyUrl);
+                if (!response.ok) throw new Error("Server responded with an error status.");
+                const text = await response.text();
+                const channels = parsePlaylist(text);
+                renderInterface(channels);
+            } catch (error) {
+                console.error(error);
+                listElement.innerHTML = "<li class='channel-item' style='color:red;'>CORS/Fetch Blocked. Check inputs or try a different proxy.</li>";
+            }
+        }
+
+        // 2. Core Text Parsing Loop
         function parsePlaylist(text) {
             const lines = text.split(/\r?\n/);
             const compiledChannels = [];
@@ -74,10 +126,10 @@ http://g4.power360.net:8080/820377273745/820377273745/2`
             return compiledChannels;
         }
 
-        // 2. Play Video Feed via Hls Engine Decoder
+        // 3. Play Video Feed via Hls Engine Decoder
         function loadStream(url) {
             if (hlsInstance) {
-                hlsInstance.destroy(); // Safely clear memory allocation from previous channel
+                hlsInstance.destroy(); 
             }
 
             if (Hls.isSupported()) {
@@ -91,17 +143,20 @@ http://g4.power360.net:8080/820377273745/820377273745/2`
             }
         }
 
-        // 3. Render Channels to UI Layout List
-        function renderInterface() {
-            const channels = parsePlaylist(rawM3uData);
+        // 4. Render Channels to UI Layout List
+        function renderInterface(channels) {
             listElement.innerHTML = "";
+
+            if (channels.length === 0) {
+                listElement.innerHTML = "<li class='channel-item'>No channels found in playlist.</li>";
+                return;
+            }
 
             channels.forEach((channel, index) => {
                 const li = document.createElement('li');
                 li.className = 'channel-item';
                 li.textContent = channel.name;
                 
-                // Track user selection highlights and load channel url onClick
                 li.onclick = () => {
                     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
                     li.classList.add('active');
@@ -110,16 +165,12 @@ http://g4.power360.net:8080/820377273745/820377273745/2`
                 
                 listElement.appendChild(li);
 
-                // Auto-play the first channel initially on launch setup
                 if (index === 0) {
                     li.classList.add('active');
                     loadStream(channel.url);
                 }
             });
         }
-
-        // Run rendering sequence on document mount loop
-        renderInterface();
     </script>
 </body>
 </html>

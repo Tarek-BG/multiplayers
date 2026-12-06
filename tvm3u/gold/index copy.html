@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My TV Player</title>
+    <!-- Include the streaming decoder engine library -->
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+        body, html { width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; display: flex; }
+        
+        /* Layout container splitting video and sidebar */
+        .app-container { display: flex; width: 100%; height: 100%; }
+        .video-wrapper { flex: 1; height: 100%; background: #000; position: relative; }
+        video { width: 100%; height: 100%; object-fit: contain; }
+        
+        /* Channel Selection Sidebar Navigation */
+        .sidebar { width: 280px; height: 100%; background: #111; border-left: 1px solid #222; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 15px; background: #1a1a1a; font-size: 16px; font-weight: bold; text-align: center; border-bottom: 1px solid #222; }
+        .channel-list { flex: 1; overflow-y: auto; list-style: none; }
+        .channel-item { padding: 12px 15px; border-bottom: 1px solid #222; cursor: pointer; font-size: 14px; transition: background 0.2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .channel-item:hover { background: #222; }
+        .channel-item.active { background: #007bff; color: #fff; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- Main Video Screen Area -->
+        <div class="video-wrapper">
+            <video id="videoPlayer" controls autoplay playsinline></video>
+        </div>
+
+        <!-- Sidebar Channel Guide List -->
+        <div class="sidebar">
+            <div class="sidebar-header">Channels Lineup</div>
+            <ul class="channel-list" id="channelList">
+                <!-- Javascript will inject channels automatically here -->
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('videoPlayer');
+        const listElement = document.getElementById('channelList');
+        let hlsInstance = null;
+
+        // Sample static raw M3U text block based directly on your working data
+        const rawM3uData = `#EXTM3U
+#EXTINF:-1 tvg-id="" tvg-name="TN-Wataniya1" tvg-logo="http://logo.novilka.net/logo/ww/watania_tn_1.png" group-title="TN-TUNISIA",TN-Wataniya1
+http://g4.power360.net:8080/820377273745/820377273745/2`
+
+        // 1. Core Text Parsing Loop
+        function parsePlaylist(text) {
+            const lines = text.split(/\r?\n/);
+            const compiledChannels = [];
+            let lastFoundName = "";
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line.startsWith("#EXTINF:")) {
+                    const commaIdx = line.lastIndexOf(",");
+                    if (commaIdx !== -1) {
+                        lastFoundName = line.substring(commaIdx + 1).trim();
+                    }
+                } else if (line.startsWith("http://") || line.startsWith("https://")) {
+                    if (lastFoundName) {
+                        compiledChannels.push({ name: lastFoundName, url: line });
+                        lastFoundName = "";
+                    }
+                }
+            }
+            return compiledChannels;
+        }
+
+        // 2. Play Video Feed via Hls Engine Decoder
+        function loadStream(url) {
+            if (hlsInstance) {
+                hlsInstance.destroy(); // Safely clear memory allocation from previous channel
+            }
+
+            if (Hls.isSupported()) {
+                hlsInstance = new Hls();
+                hlsInstance.loadSource(url);
+                hlsInstance.attachMedia(videoElement);
+                hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => videoElement.play());
+            } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+                videoElement.src = url;
+                videoElement.addEventListener('loadedmetadata', () => videoElement.play());
+            }
+        }
+
+        // 3. Render Channels to UI Layout List
+        function renderInterface() {
+            const channels = parsePlaylist(rawM3uData);
+            listElement.innerHTML = "";
+
+            channels.forEach((channel, index) => {
+                const li = document.createElement('li');
+                li.className = 'channel-item';
+                li.textContent = channel.name;
+                
+                // Track user selection highlights and load channel url onClick
+                li.onclick = () => {
+                    document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+                    li.classList.add('active');
+                    loadStream(channel.url);
+                };
+                
+                listElement.appendChild(li);
+
+                // Auto-play the first channel initially on launch setup
+                if (index === 0) {
+                    li.classList.add('active');
+                    loadStream(channel.url);
+                }
+            });
+        }
+
+        // Run rendering sequence on document mount loop
+        renderInterface();
+    </script>
+</body>
+</html>
