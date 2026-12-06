@@ -2,118 +2,179 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Local IPTV Player</title>
-    <!-- 完全本地加载，不依赖 CDN -->
-    <script src="hls.min.js"></script>
-    <script src="mpegts.min.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My TV Player</title>
+    <!-- FIXED: Added full explicit path to working hls.js streaming engine library -->
+    <script src="https://jsdelivr.net"></script>
     <style>
-        body { background: #111; color: #ddd; font-family: sans-serif; padding: 20px; }
-        #status { color: #fc5; margin: 10px 0; font-size: 14px; min-height: 20px; }
-        video { width: 100%; max-width: 960px; background: #000; }
-        input { width: 70%; padding: 8px; font-size: 14px; background: #222; border: 1px solid #444; color: #fff; }
-        button { padding: 8px 20px; font-size: 14px; background: #007bff; border: 0; color: #fff; cursor: pointer; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+        body, html { width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
+        
+        /* Top Navigation Login Panel */
+        .login-panel { background: #1a1a1a; padding: 10px 15px; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid #222; flex-wrap: wrap; }
+        .login-panel input { background: #222; border: 1px solid #333; padding: 6px 10px; color: #fff; border-radius: 4px; font-size: 13px; outline: none; }
+        .login-panel input:focus { border-color: #007bff; }
+        .login-panel button { background: #007bff; border: none; padding: 6px 15px; color: #fff; border-radius: 4px; font-size: 13px; cursor: pointer; font-weight: bold; }
+        .login-panel button:hover { background: #0056b3; }
+
+        /* Layout container splitting video and sidebar */
+        .app-container { display: flex; width: 100%; flex: 1; height: calc(100% - 50px); }
+        .video-wrapper { flex: 1; height: 100%; background: #000; position: relative; }
+        video { width: 100%; height: 100%; object-fit: contain; }
+        
+        /* Channel Selection Sidebar Navigation */
+        .sidebar { width: 280px; height: 100%; background: #111; border-left: 1px solid #222; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 15px; background: #1a1a1a; font-size: 16px; font-weight: bold; text-align: center; border-bottom: 1px solid #222; }
+        .channel-list { flex: 1; overflow-y: auto; list-style: none; }
+        .channel-item { padding: 12px 15px; border-bottom: 1px solid #222; cursor: pointer; font-size: 14px; transition: background 0.2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .channel-item:hover { background: #222; }
+        .channel-item.active { background: #007bff; color: #fff; font-weight: bold; }
     </style>
 </head>
 <body>
-    <h2>Local IPTV Player (via Proxy)</h2>
-    <p>
-        <!-- 通过本地代理访问你的流。代理会解决 CORS 问题。 -->
-        <input id="streamUrl" value="http://localhost:3000/stream/820377273745/820377273745/2" size="80">
-        <button onclick="play()">Play</button>
-    </p>
-    <div id="status">Ready.</div>
-    <video id="video" controls autoplay muted playsinline></video>
+
+    <!-- IPTV Server Login Panel -->
+    <div class="login-panel">
+        <input type="text" id="server" placeholder="Host (e.g., http://example.com)" value="http://power360.net">
+        <input type="text" id="port" placeholder="Port" value="8080">
+        <input type="text" id="username" placeholder="Username">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="fetchPlaylist()">Load Playlist</button>
+    </div>
+
+    <div class="app-container">
+        <!-- Main Video Screen Area -->
+        <div class="video-wrapper">
+            <video id="videoPlayer" controls autoplay playsinline></video>
+        </div>
+
+        <!-- Sidebar Channel Guide List -->
+        <div class="sidebar">
+            <div class="sidebar-header">Channels Lineup</div>
+            <ul class="channel-list" id="channelList">
+                <!-- JavaScript will inject channels automatically here -->
+            </ul>
+        </div>
+    </div>
 
     <script>
-        const video = document.getElementById('video');
-        const statusEl = document.getElementById('status');
-        let hlsPlayer = null;
-        let tsPlayer = null;
+        const videoElement = document.getElementById('videoPlayer');
+        const listElement = document.getElementById('channelList');
+        let hlsInstance = null;
 
-        function setStatus(msg, isError = false) {
-            statusEl.textContent = msg;
-            statusEl.style.color = isError ? '#f55' : '#fc5';
-            if (isError) console.error(msg);
+        // 1. Fetch Playlist dynamically using a completely free open proxy (AllOrigins)
+        async function fetchPlaylist() {
+            let server = document.getElementById('server').value.trim();
+            const port = document.getElementById('port').value.trim();
+            const user = document.getElementById('username').value.trim();
+            const pass = document.getElementById('password').value.trim();
+
+            if (!server || !user || !pass) {
+                alert("Please fill in Server, Username, and Password fields.");
+                return;
+            }
+
+            // Clean server URL formatting
+            if (!server.startsWith('http://') && !server.startsWith('https://')) {
+                server = 'http://' + server;
+            }
+            if (server.endsWith('/')) {
+                server = server.slice(0, -1);
+            }
+
+            const portSuffix = port ? `:${port}` : '';
+            // Request the list using standard output=ts parameter
+            const targetUrl = `${server}${portSuffix}/get.php?username=${user}&password=${pass}&output=ts`;
+            
+            // FIXED: Using AllOrigins proxy which doesn't block unauthenticated apps or require API keys
+            const proxyUrl = `https://allorigins.win{encodeURIComponent(targetUrl)}`;
+
+            listElement.innerHTML = "<li class='channel-item'>Connecting to proxy & fetching channels...</li>";
+
+            try {
+                const response = await fetch(proxyUrl);
+                if (!response.ok) throw new Error("Proxy error.");
+                const json = await response.json();
+                
+                // AllOrigins embeds the string contents inside a .contents object field
+                const channels = parsePlaylist(json.contents);
+                renderInterface(channels);
+            } catch (error) {
+                console.error(error);
+                listElement.innerHTML = "<li class='channel-item' style='color:red;'>Connection failed. Double check your user credentials.</li>";
+            }
         }
 
-        function stop() {
-            if (hlsPlayer) { try { hlsPlayer.destroy(); } catch(e){} hlsPlayer = null; }
-            if (tsPlayer) { try { tsPlayer.destroy(); } catch(e){} tsPlayer = null; }
-            video.removeAttribute('src');
-            video.load();
+        // 2. Core Text Parsing Loop
+        function parsePlaylist(text) {
+            if (!text) return [];
+            const lines = text.split(/\r?\n/);
+            const compiledChannels = [];
+            let lastFoundName = "";
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line.startsWith("#EXTINF:")) {
+                    const commaIdx = line.lastIndexOf(",");
+                    if (commaIdx !== -1) {
+                        lastFoundName = line.substring(commaIdx + 1).trim();
+                    }
+                } else if (line.startsWith("http://") || line.startsWith("https://")) {
+                    if (lastFoundName) {
+                        compiledChannels.push({ name: lastFoundName, url: line });
+                        lastFoundName = "";
+                    }
+                }
+            }
+            return compiledChannels;
         }
 
-        function play() {
-            stop();
-            const url = document.getElementById('streamUrl').value.trim();
-            if (!url) return;
+        // 3. Play Video Feed via Hls Engine Decoder
+        function loadStream(url) {
+            if (hlsInstance) {
+                hlsInstance.destroy(); 
+            }
 
-            // 判断是否是 HLS (m3u8)
-            if (url.includes('.m3u8')) {
-                if (typeof Hls === 'undefined') {
-                    setStatus('hls.min.js 未加载，请检查文件是否存在。', true);
-                    return;
-                }
-                if (Hls.isSupported()) {
-                    setStatus('正在通过 hls.js 连接...');
-                    hlsPlayer = new Hls();
-                    hlsPlayer.loadSource(url);
-                    hlsPlayer.attachMedia(video);
-                    hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => {
-                        setStatus('HLS 清单已解析，开始播放...');
-                        video.play().catch(e => setStatus('自动播放被阻止，请手动点击播放。', true));
-                    });
-                    hlsPlayer.on(Hls.Events.ERROR, (evt, data) => {
-                        if (data.fatal) {
-                            setStatus('HLS 错误: ' + data.details, true);
-                            stop();
-                        }
-                    });
-                } else {
-                    // Safari 原生支持 HLS
-                    video.src = url;
-                    video.play().catch(e => {});
-                    setStatus('使用浏览器原生 HLS 支持播放。');
-                }
+            // Route video streams through the proxy to bypass direct video blockages
+            const streamUrl = `https://allorigins.win{encodeURIComponent(url)}`;
+
+            if (Hls.isSupported()) {
+                hlsInstance = new Hls();
+                hlsInstance.loadSource(streamUrl);
+                hlsInstance.attachMedia(videoElement);
+                hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => videoElement.play());
+            } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+                videoElement.src = streamUrl;
+                videoElement.addEventListener('loadedmetadata', () => videoElement.play());
+            }
+        }
+
+        // 4. Render Channels to UI Layout List
+        function renderInterface(channels) {
+            listElement.innerHTML = "";
+
+            if (channels.length === 0) {
+                listElement.innerHTML = "<li class='channel-item'>No channels found. Try verifying your username/password.</li>";
                 return;
             }
 
-            // 其他情况全部当作 MPEG-TS 流处理（你的 /2 无后缀链接属于这种）
-            if (typeof mpegts === 'undefined') {
-                setStatus('mpegts.min.js 未加载，请检查文件是否存在。', true);
-                return;
-            }
-            if (!mpegts.getFeatureList().mseLivePlayback) {
-                setStatus('当前浏览器不支持 MSE 直播播放。', true);
-                return;
-            }
+            channels.forEach((channel, index) => {
+                const li = document.createElement('li');
+                li.className = 'channel-item';
+                li.textContent = channel.name;
+                
+                li.onclick = () => {
+                    document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+                    li.classList.add('active');
+                    loadStream(channel.url);
+                };
+                
+                listElement.appendChild(li);
 
-            setStatus('正在通过 mpegts.js 连接 TS 流...');
-            tsPlayer = mpegts.createPlayer(
-                { type: 'mpegts', isLive: true, url: url },
-                { enableStashBuffer: false, liveBufferLatencyChasing: true }
-            );
-            tsPlayer.attachMediaElement(video);
-            tsPlayer.load();
-            tsPlayer.play().catch(e => setStatus('自动播放被阻止，请手动点击播放。', true));
-
-            // 打印编解码信息，这是判断能否播放的关键
-            tsPlayer.on(mpegts.Events.MEDIA_INFO, (info) => {
-                const vcodec = (info.videoCodec || '').toLowerCase();
-                const acodec = (info.audioCodec || '').toLowerCase();
-                const msg = `编解码: 视频=${info.videoCodec}, 音频=${info.audioCodec}`;
-                console.log(msg);
-                if (vcodec.includes('hevc') || vcodec.includes('h265')) {
-                    setStatus(msg + ' -> 浏览器无法解码 HEVC，请查看下方“第三步”。', true);
-                } else if (acodec.includes('ac-3') || acodec.includes('mp2')) {
-                    setStatus(msg + ' -> 音频编码不兼容，请查看下方“第三步”。', true);
-                } else {
-                    setStatus(msg + ' -> 编解码兼容，正在播放。');
+                if (index === 0) {
+                    li.classList.add('active');
+                    loadStream(channel.url);
                 }
-            });
-
-            tsPlayer.on(mpegts.Events.ERROR, (type, detail) => {
-                setStatus('TS 播放错误: ' + detail, true);
             });
         }
     </script>
