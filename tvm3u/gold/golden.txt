@@ -1,0 +1,2 @@
+http://SERVERNAME:PORT/get.php?username=YOUR_USERNAME&password=YOUR_PASSWORD&type=m3u_plus&output=mpegts
+http://g4.power360.net:8000/get.php?username=820377273745&password=820377273745&type=m3u_plus&output=mpegts
