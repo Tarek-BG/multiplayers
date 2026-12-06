@@ -4,176 +4,208 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My TV Player</title>
-    <!-- FIXED: Added full correct library link to prevent timeouts -->
-    <script src="https://jsdelivr.net"></script>
+    <!-- FIXED: real CDN host + real file path -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+    <!-- NEW: needed for raw .ts streams, which hls.js cannot play -->
+    <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
         body, html { width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
-        
-        /* Top Navigation Login Panel */
+
         .login-panel { background: #1a1a1a; padding: 10px 15px; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid #222; flex-wrap: wrap; }
-        .login-panel input { background: #222; border: 1px solid #333; padding: 6px 10px; color: #fff; border-radius: 4px; font-size: 13px; outline: none; }
+        .login-panel input[type=text], .login-panel input[type=password] { background: #222; border: 1px solid #333; padding: 6px 10px; color: #fff; border-radius: 4px; font-size: 13px; outline: none; }
         .login-panel input:focus { border-color: #007bff; }
         .login-panel button { background: #007bff; border: none; padding: 6px 15px; color: #fff; border-radius: 4px; font-size: 13px; cursor: pointer; font-weight: bold; }
         .login-panel button:hover { background: #0056b3; }
+        .login-panel label { font-size: 12px; color: #aaa; display: flex; align-items: center; gap: 4px; }
 
-        /* Layout container splitting video and sidebar */
         .app-container { display: flex; width: 100%; flex: 1; height: calc(100% - 50px); }
         .video-wrapper { flex: 1; height: 100%; background: #000; position: relative; }
         video { width: 100%; height: 100%; object-fit: contain; }
-        
-        /* Channel Selection Sidebar Navigation */
+
         .sidebar { width: 280px; height: 100%; background: #111; border-left: 1px solid #222; display: flex; flex-direction: column; }
         .sidebar-header { padding: 15px; background: #1a1a1a; font-size: 16px; font-weight: bold; text-align: center; border-bottom: 1px solid #222; }
         .channel-list { flex: 1; overflow-y: auto; list-style: none; }
-        .channel-item { padding: 12px 15px; border-bottom: 1px solid #222; cursor: pointer; font-size: 14px; transition: background 0.2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .channel-item { padding: 12px 15px; border-bottom: 1px solid #222; cursor: pointer; font-size: 14px; transition: background .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .channel-item:hover { background: #222; }
         .channel-item.active { background: #007bff; color: #fff; font-weight: bold; }
+        #status { font-size: 12px; color: #888; padding: 6px 15px; }
     </style>
 </head>
 <body>
 
-    <!-- IPTV Server Login Panel -->
     <div class="login-panel">
         <input type="text" id="server" placeholder="Host (e.g., http://example.com)" value="http://power360.net">
         <input type="text" id="port" placeholder="Port" value="8080">
         <input type="text" id="username" placeholder="Username">
         <input type="password" id="password" placeholder="Password">
+        <label><input type="checkbox" id="useProxy" checked> Use CORS proxy</label>
         <button onclick="fetchPlaylist()">Load Playlist</button>
+        <span id="status"></span>
     </div>
 
     <div class="app-container">
-        <!-- Main Video Screen Area -->
         <div class="video-wrapper">
-            <video id="videoPlayer" controls autoplay playsinline></video>
+            <video id="videoPlayer" controls autoplay playsinline muted></video>
         </div>
-
-        <!-- Sidebar Channel Guide List -->
         <div class="sidebar">
             <div class="sidebar-header">Channels Lineup</div>
-            <ul class="channel-list" id="channelList">
-                <!-- JavaScript will inject channels automatically here -->
-            </ul>
+            <ul class="channel-list" id="channelList"></ul>
         </div>
     </div>
 
-    <script>
-        const videoElement = document.getElementById('videoPlayer');
-        const listElement = document.getElementById('channelList');
-        let hlsInstance = null;
+<script>
+const videoElement = document.getElementById('videoPlayer');
+const listElement  = document.getElementById('channelList');
+const statusEl     = document.getElementById('status');
+let hlsInstance    = null;
+let tsPlayer       = null;
 
-        // 1. Fetch Playlist dynamically from constructed URL
-        async function fetchPlaylist() {
-            let server = document.getElementById('server').value.trim();
-            const port = document.getElementById('port').value.trim();
-            const user = document.getElementById('username').value.trim();
-            const pass = document.getElementById('password').value.trim();
+// --- FIXED proxy helper: correct host, correct "?url=" param, correct interpolation
+const proxied = (url) => `https://corsproxy.io/?url=${encodeURIComponent(url)}`;
+const maybeProxy = (url) =>
+    document.getElementById('useProxy').checked ? proxied(url) : url;
 
-            if (!server || !user || !pass) {
-                alert("Please fill in Server, Username, and Password fields.");
-                return;
-            }
+function setStatus(msg, isError) {
+    statusEl.textContent = msg;
+    statusEl.style.color = isError ? '#ff5555' : '#888';
+}
 
-            // Clean server URL formatting
-            if (!server.startsWith('http://') && !server.startsWith('https://')) {
-                server = 'http://' + server;
-            }
-            if (server.endsWith('/')) {
-                server = server.slice(0, -1);
-            }
+async function fetchPlaylist() {
+    let server = document.getElementById('server').value.trim();
+    const port = document.getElementById('port').value.trim();
+    const user = document.getElementById('username').value.trim();
+    const pass = document.getElementById('password').value.trim();
 
-            // Construct standard Xtream Codes link format
-            const portSuffix = port ? `:${port}` : '';
-            const targetUrl = `${server}${portSuffix}/get.php?username=${user}&password=${pass}&output=ts`;
-            
-            // FIXED: Added required ?url= parameter and missing $ for the template string variable
-            const proxyUrl = `https://corsproxy.io{encodeURIComponent(targetUrl)}`;
+    if (!server || !user || !pass) {
+        alert("Please fill in Server, Username, and Password fields.");
+        return;
+    }
+    if (!/^https?:\/\//i.test(server)) server = 'http://' + server;
+    server = server.replace(/\/+$/, '');
 
-            listElement.innerHTML = "<li class='channel-item'>Loading channels...</li>";
+    const portSuffix = port ? `:${port}` : '';
+    // m3u_plus is the standard playlist endpoint. Streams inside will be .ts
+    // (handled by mpegts.js below). Swap to output=hls if your panel supports it
+    // and you'd rather get .m3u8 URLs.
+    const targetUrl =
+        `${server}${portSuffix}/get.php?username=${encodeURIComponent(user)}` +
+        `&password=${encodeURIComponent(pass)}&type=m3u_plus&output=m3u_plus`;
 
-            try {
-                const response = await fetch(proxyUrl);
-                if (!response.ok) throw new Error("Server responded with an error status.");
-                const text = await response.text();
-                const channels = parsePlaylist(text);
-                renderInterface(channels);
-            } catch (error) {
-                console.error(error);
-                listElement.innerHTML = "<li class='channel-item' style='color:red;'>Failed to load playlist. Check credentials or proxy status.</li>";
-            }
+    listElement.innerHTML = "<li class='channel-item'>Loading channels...</li>";
+    setStatus('Fetching playlist…');
+
+    try {
+        const response = await fetch(maybeProxy(targetUrl));
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const text = await response.text();
+
+        if (!/^#EXTM3U/m.test(text.trim().slice(0, 200)) &&
+            !text.includes('#EXTINF')) {
+            throw new Error('Response is not an M3U playlist — check host/port/credentials.');
         }
 
-        // 2. Core Text Parsing Loop
-        function parsePlaylist(text) {
-            const lines = text.split(/\r?\n/);
-            const compiledChannels = [];
-            let lastFoundName = "";
+        const channels = parsePlaylist(text);
+        renderInterface(channels);
+        setStatus(`${channels.length} channels loaded`);
+    } catch (error) {
+        console.error(error);
+        listElement.innerHTML =
+            "<li class='channel-item' style='color:red;'>Failed to load playlist. See console.</li>";
+        setStatus('Load failed: ' + error.message, true);
+    }
+}
 
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i].trim();
-                if (line.startsWith("#EXTINF:")) {
-                    const commaIdx = line.lastIndexOf(",");
-                    if (commaIdx !== -1) {
-                        lastFoundName = line.substring(commaIdx + 1).trim();
-                    }
-                } else if (line.startsWith("http://") || line.startsWith("https://")) {
-                    if (lastFoundName) {
-                        compiledChannels.push({ name: lastFoundName, url: line });
-                        lastFoundName = "";
-                    }
-                }
-            }
-            return compiledChannels;
+function parsePlaylist(text) {
+    const lines = text.split(/\r?\n/);
+    const channels = [];
+    let name = "";
+    for (const raw of lines) {
+        const line = raw.trim();
+        if (line.startsWith("#EXTINF:")) {
+            const i = line.lastIndexOf(",");
+            if (i !== -1) name = line.substring(i + 1).trim();
+        } else if (/^https?:\/\//i.test(line)) {
+            if (name) { channels.push({ name, url: line }); name = ""; }
         }
+    }
+    return channels;
+}
 
-        // 3. Play Video Feed via Hls Engine Decoder
-        function loadStream(url) {
-            if (hlsInstance) {
-                hlsInstance.destroy(); 
-            }
+function stopPlayback() {
+    if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+    if (tsPlayer)    { tsPlayer.destroy();    tsPlayer = null; }
+    videoElement.removeAttribute('src');
+    videoElement.load();
+}
 
-            // Route video streams through proxy to prevent direct playback CORS issues
-            const streamUrl = `https://corsproxy.io{encodeURIComponent(url)}`;
+function loadStream(rawUrl) {
+    stopPlayback();
 
-            if (Hls.isSupported()) {
-                hlsInstance = new Hls();
-                hlsInstance.loadSource(streamUrl);
-                hlsInstance.attachMedia(videoElement);
-                hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => videoElement.play());
-            } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
-                videoElement.src = streamUrl;
-                videoElement.addEventListener('loadedmetadata', () => videoElement.play());
-            }
-        }
+    const url = maybeProxy(rawUrl);
+    const isHls = /\.m3u8(\?|$)/i.test(rawUrl);
+    const isTs  = /\.ts(\?|$)/i.test(rawUrl);
 
-        // 4. Render Channels to UI Layout List
-        function renderInterface(channels) {
-            listElement.innerHTML = "";
-
-            if (channels.length === 0) {
-                listElement.innerHTML = "<li class='channel-item'>No channels found in playlist.</li>";
-                return;
-            }
-
-            channels.forEach((channel, index) => {
-                const li = document.createElement('li');
-                li.className = 'channel-item';
-                li.textContent = channel.name;
-                
-                li.onclick = () => {
-                    document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
-                    li.classList.add('active');
-                    loadStream(channel.url);
-                };
-                
-                listElement.appendChild(li);
-
-                if (index === 0) {
-                    li.classList.add('active');
-                    loadStream(channel.url);
-                }
+    if (isHls) {
+        if (window.Hls && Hls.isSupported()) {
+            hlsInstance = new Hls({ enableWorker: true });
+            hlsInstance.loadSource(url);
+            hlsInstance.attachMedia(videoElement);
+            hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => safePlay());
+            hlsInstance.on(Hls.Events.ERROR, (_, data) => {
+                if (data.fatal) setStatus('HLS error: ' + data.details, true);
             });
+        } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+            videoElement.src = url;
+            videoElement.addEventListener('loadedmetadata', safePlay, { once: true });
+        } else {
+            setStatus('HLS not supported in this browser.', true);
         }
-    </script>
+    } else if (isTs) {
+        if (window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
+            tsPlayer = mpegts.createPlayer(
+                { type: 'mpegts', isLive: true, url },
+                { enableStashBuffer: false, liveBufferLatencyChasing: true }
+            );
+            tsPlayer.attachMediaElement(videoElement);
+            tsPlayer.load();
+            tsPlayer.play().catch(() => {});
+            tsPlayer.on(mpegts.Events.ERROR, (t, d) => setStatus('TS error: ' + d, true));
+        } else {
+            setStatus('MPEG-TS playback not supported in this browser.', true);
+        }
+    } else {
+        // Unknown container — let the browser try
+        videoElement.src = url;
+        videoElement.addEventListener('loadedmetadata', safePlay, { once: true });
+    }
+}
+
+function safePlay() {
+    videoElement.play().catch(e => setStatus('Autoplay blocked — press play.', true));
+}
+
+function renderInterface(channels) {
+    listElement.innerHTML = "";
+    if (channels.length === 0) {
+        listElement.innerHTML = "<li class='channel-item'>No channels found in playlist.</li>";
+        return;
+    }
+    channels.forEach((channel, index) => {
+        const li = document.createElement('li');
+        li.className = 'channel-item';
+        li.textContent = channel.name;
+        li.title = channel.name;
+        li.onclick = () => {
+            document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+            li.classList.add('active');
+            setStatus('Tuning: ' + channel.name);
+            loadStream(channel.url);
+        };
+        listElement.appendChild(li);
+        if (index === 0) { li.classList.add('active'); loadStream(channel.url); }
+    });
+}
+</script>
 </body>
 </html>
