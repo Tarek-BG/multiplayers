@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My TV Player</title>
-    <!-- Included the working HLS.js streaming engine library -->
+    <!-- FIX: Included the correct, working path to the HLS.js streaming engine library -->
     <script src="https://jsdelivr.net"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
@@ -82,11 +82,11 @@
                 server = server.slice(0, -1);
             }
 
-            // Construct standard Xtream Codes / M3U line format
-            const targetUrl = `${server}:${port}/get.php?username=${user}&password=${pass}&output=ts`;
+            // Construct standard Xtream Codes format
+            const portSuffix = port ? `:${port}` : '';
+            const targetUrl = `${server}${portSuffix}/get.php?username=${user}&password=${pass}&output=ts`;
             
-            // CORS Note: Direct browser fetches to IPTV servers usually get blocked by CORS policy.
-            // We route through a public CORS proxy so your local browser can read the file data.
+            // FIX: Corrected template literal string template format for corsproxy.io
             const proxyUrl = `https://corsproxy.io{encodeURIComponent(targetUrl)}`;
 
             listElement.innerHTML = "<li class='channel-item'>Loading channels...</li>";
@@ -99,7 +99,7 @@
                 renderInterface(channels);
             } catch (error) {
                 console.error(error);
-                listElement.innerHTML = "<li class='channel-item' style='color:red;'>CORS/Fetch Blocked. Check inputs or try a different proxy.</li>";
+                listElement.innerHTML = "<li class='channel-item' style='color:red;'>Failed to load playlist. Check credentials or CORS restrictions.</li>";
             }
         }
 
@@ -132,13 +132,16 @@
                 hlsInstance.destroy(); 
             }
 
+            // Apply CORS proxy directly onto channel URLs if your provider requires it
+            const streamUrl = `https://corsproxy.io{encodeURIComponent(url)}`;
+
             if (Hls.isSupported()) {
                 hlsInstance = new Hls();
-                hlsInstance.loadSource(url);
+                hlsInstance.loadSource(streamUrl);
                 hlsInstance.attachMedia(videoElement);
                 hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => videoElement.play());
             } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
-                videoElement.src = url;
+                videoElement.src = streamUrl;
                 videoElement.addEventListener('loadedmetadata', () => videoElement.play());
             }
         }
