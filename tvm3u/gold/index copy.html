@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My TV Player</title>
+    <!-- FIXED: Added full explicit path to working hls.js streaming engine library -->
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+        body, html { width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
+        
+        /* Top Navigation Login Panel */
+        .login-panel { background: #1a1a1a; padding: 10px 15px; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid #222; flex-wrap: wrap; }
+        .login-panel input { background: #222; border: 1px solid #333; padding: 6px 10px; color: #fff; border-radius: 4px; font-size: 13px; outline: none; }
+        .login-panel input:focus { border-color: #007bff; }
+        .login-panel button { background: #007bff; border: none; padding: 6px 15px; color: #fff; border-radius: 4px; font-size: 13px; cursor: pointer; font-weight: bold; }
+        .login-panel button:hover { background: #0056b3; }
+
+        /* Layout container splitting video and sidebar */
+        .app-container { display: flex; width: 100%; flex: 1; height: calc(100% - 50px); }
+        .video-wrapper { flex: 1; height: 100%; background: #000; position: relative; }
+        video { width: 100%; height: 100%; object-fit: contain; }
+        
+        /* Channel Selection Sidebar Navigation */
+        .sidebar { width: 280px; height: 100%; background: #111; border-left: 1px solid #222; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 15px; background: #1a1a1a; font-size: 16px; font-weight: bold; text-align: center; border-bottom: 1px solid #222; }
+        .channel-list { flex: 1; overflow-y: auto; list-style: none; }
+        .channel-item { padding: 12px 15px; border-bottom: 1px solid #222; cursor: pointer; font-size: 14px; transition: background 0.2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .channel-item:hover { background: #222; }
+        .channel-item.active { background: #007bff; color: #fff; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <!-- IPTV Server Login Panel -->
+    <div class="login-panel">
+        <input type="text" id="server" placeholder="Host (e.g., http://example.com)" value="http://power360.net">
+        <input type="text" id="port" placeholder="Port" value="8080">
+        <input type="text" id="username" placeholder="Username">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="fetchPlaylist()">Load Playlist</button>
+    </div>
+
+    <div class="app-container">
+        <!-- Main Video Screen Area -->
+        <div class="video-wrapper">
+            <video id="videoPlayer" controls autoplay playsinline></video>
+        </div>
+
+        <!-- Sidebar Channel Guide List -->
+        <div class="sidebar">
+            <div class="sidebar-header">Channels Lineup</div>
+            <ul class="channel-list" id="channelList">
+                <!-- JavaScript will inject channels automatically here -->
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('videoPlayer');
+        const listElement = document.getElementById('channelList');
+        let hlsInstance = null;
+
+        // 1. Fetch Playlist dynamically using a completely free open proxy (AllOrigins)
+        async function fetchPlaylist() {
+            let server = document.getElementById('server').value.trim();
+            const port = document.getElementById('port').value.trim();
+            const user = document.getElementById('username').value.trim();
+            const pass = document.getElementById('password').value.trim();
+
+            if (!server || !user || !pass) {
+                alert("Please fill in Server, Username, and Password fields.");
+                return;
+            }
+
+            // Clean server URL formatting
+            if (!server.startsWith('http://') && !server.startsWith('https://')) {
+                server = 'http://' + server;
+            }
+            if (server.endsWith('/')) {
+                server = server.slice(0, -1);
+            }
+
+            const portSuffix = port ? `:${port}` : '';
+            // Request the list using standard output=ts parameter
+            const targetUrl = `${server}${portSuffix}/get.php?username=${user}&password=${pass}&output=ts`;
+            
+            // FIXED: Using AllOrigins proxy which doesn't block unauthenticated apps or require API keys
+            const proxyUrl = `https://allorigins.win{encodeURIComponent(targetUrl)}`;
+
+            listElement.innerHTML = "<li class='channel-item'>Connecting to proxy & fetching channels...</li>";
+
+            try {
+                const response = await fetch(proxyUrl);
+                if (!response.ok) throw new Error("Proxy error.");
+                const json = await response.json();
+                
+                // AllOrigins embeds the string contents inside a .contents object field
+                const channels = parsePlaylist(json.contents);
+                renderInterface(channels);
+            } catch (error) {
+                console.error(error);
+                listElement.innerHTML = "<li class='channel-item' style='color:red;'>Connection failed. Double check your user credentials.</li>";
+            }
+        }
+
+        // 2. Core Text Parsing Loop
+        function parsePlaylist(text) {
+            if (!text) return [];
+            const lines = text.split(/\r?\n/);
+            const compiledChannels = [];
+            let lastFoundName = "";
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line.startsWith("#EXTINF:")) {
+                    const commaIdx = line.lastIndexOf(",");
+                    if (commaIdx !== -1) {
+                        lastFoundName = line.substring(commaIdx + 1).trim();
+                    }
+                } else if (line.startsWith("http://") || line.startsWith("https://")) {
+                    if (lastFoundName) {
+                        compiledChannels.push({ name: lastFoundName, url: line });
+                        lastFoundName = "";
+                    }
+                }
+            }
+            return compiledChannels;
+        }
+
+        // 3. Play Video Feed via Hls Engine Decoder
+        function loadStream(url) {
+            if (hlsInstance) {
+                hlsInstance.destroy(); 
+            }
+
+            // Route video streams through the proxy to bypass direct video blockages
+            const streamUrl = `https://allorigins.win{encodeURIComponent(url)}`;
+
+            if (Hls.isSupported()) {
+                hlsInstance = new Hls();
+                hlsInstance.loadSource(streamUrl);
+                hlsInstance.attachMedia(videoElement);
+                hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => videoElement.play());
+            } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+                videoElement.src = streamUrl;
+                videoElement.addEventListener('loadedmetadata', () => videoElement.play());
+            }
+        }
+
+        // 4. Render Channels to UI Layout List
+        function renderInterface(channels) {
+            listElement.innerHTML = "";
+
+            if (channels.length === 0) {
+                listElement.innerHTML = "<li class='channel-item'>No channels found. Try verifying your username/password.</li>";
+                return;
+            }
+
+            channels.forEach((channel, index) => {
+                const li = document.createElement('li');
+                li.className = 'channel-item';
+                li.textContent = channel.name;
+                
+                li.onclick = () => {
+                    document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+                    li.classList.add('active');
+                    loadStream(channel.url);
+                };
+                
+                listElement.appendChild(li);
+
+                if (index === 0) {
+                    li.classList.add('active');
+                    loadStream(channel.url);
+                }
+            });
+        }
+    </script>
+</body>
+</html>
