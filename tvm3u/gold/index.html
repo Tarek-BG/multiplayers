@@ -1,51 +1,191 @@
 <!DOCTYPE html>
-<html>
-<head lang="en">
+<html lang="en">
+<head>
     <meta charset="UTF-8">
-    <title></title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My TV Player (VLC Engine)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+        body, html { width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
+        
+        /* Top Navigation Login Panel */
+        .login-panel { background: #1a1a1a; padding: 10px 15px; display: flex; gap: 10px; align-items: center; border-bottom: 1px solid #222; flex-wrap: wrap; }
+        .login-panel input { background: #222; border: 1px solid #333; padding: 6px 10px; color: #fff; border-radius: 4px; font-size: 13px; outline: none; }
+        .login-panel input:focus { border-color: #007bff; }
+        .login-panel button { background: #007bff; border: none; padding: 6px 15px; color: #fff; border-radius: 4px; font-size: 13px; cursor: pointer; font-weight: bold; }
+        .login-panel button:hover { background: #0056b3; }
+
+        /* Layout container splitting video and sidebar */
+        .app-container { display: flex; width: 100%; flex: 1; height: calc(100% - 50px); }
+        .video-wrapper { flex: 1; height: 100%; background: #000; position: relative; }
+        
+        /* Object dimensions for Native VLC Embedded Instance */
+        #vlcPlayer { width: 100%; height: 100%; display: block; }
+        
+        /* Channel Selection Sidebar Navigation */
+        .sidebar { width: 280px; height: 100%; background: #111; border-left: 1px solid #222; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 15px; background: #1a1a1a; font-size: 16px; font-weight: bold; text-align: center; border-bottom: 1px solid #222; }
+        .channel-list { flex: 1; overflow-y: auto; list-style: none; }
+        .channel-item { padding: 12px 15px; border-bottom: 1px solid #222; cursor: pointer; font-size: 14px; transition: background 0.2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .channel-item:hover { background: #222; }
+        .channel-item.active { background: #007bff; color: #fff; font-weight: bold; }
+    </style>
 </head>
 <body>
-<embed type="application/x-vlc-plugin" pluginspage="http://www.videolan.org"
-       width="640"
-       height="480"
-       id="vlcplayer">
-</embed>
-<script language="Javascript">
-    <!--
-    var vlc = document.getElementById("vlcplayer");
-    function player(vid) {
-        try {
-            var options = [];
-            var id = vlc.playlist.add(vid,'Video',options);
-            vlc.playlist.playItem(id);
-            vlc.video.fullscreen = true;
+
+    <!-- IPTV Server Login Panel -->
+    <div class="login-panel">
+        <input type="text" id="server" placeholder="Host (e.g., http://example.com)" value="http://power360.net">
+        <input type="text" id="port" placeholder="Port" value="8080">
+        <input type="text" id="username" placeholder="Username">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="fetchPlaylist()">Load Playlist</button>
+    </div>
+
+    <div class="app-container">
+        <!-- Main Native VLC Window Screen Area -->
+        <div class="video-wrapper">
+            <object classid="clsid:9BE31822-FDAD-461B-8B3C-878F5A144916" 
+                    id="vlcPlayer" 
+                    events="True">
+                <param name="MRL" value="" />
+                <param name="ShowDisplay" value="True" />
+                <param name="AutoLoop" value="False" />
+                <param name="AutoPlay" value="True" />
+                <embed pluginspage="http://videolan.org"
+                       type="application/x-vlc-plugin"
+                       version="VideoLAN.VLCPlugin.2"
+                       name="vlcPlayer">
+                </embed>
+            </object>
+        </div>
+
+        <!-- Sidebar Channel Guide List -->
+        <div class="sidebar">
+            <div class="sidebar-header">Channels Lineup</div>
+            <ul class="channel-list" id="channelList">
+                <!-- JavaScript will inject channels automatically here -->
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const listElement = document.getElementById('channelList');
+
+        // Get access to the native system VLC object window instance
+        function getVLC() {
+            const vlc = document.getElementById('vlcPlayer');
+            return (vlc.playlist) ? vlc : vlc.getElementsByTagName('embed')[0];
         }
-        catch (ex) {
-           // alert(ex);
+
+        // 1. Fetch Playlist dynamically from constructed URL
+        async function fetchPlaylist() {
+            let server = document.getElementById('server').value.trim();
+            const port = document.getElementById('port').value.trim();
+            const user = document.getElementById('username').value.trim();
+            const pass = document.getElementById('password').value.trim();
+
+            if (!server || !user || !pass) {
+                alert("Please fill in Server, Username, and Password fields.");
+                return;
+            }
+
+            if (!server.startsWith('http://') && !server.startsWith('https://')) {
+                server = 'http://' + server;
+            }
+            if (server.endsWith('/')) {
+                server = server.slice(0, -1);
+            }
+
+            const portSuffix = port ? `:${port}` : '';
+            const targetUrl = `${server}${portSuffix}/get.php?username=${user}&password=${pass}&output=ts`;
+            
+            // Bypass CORS issues completely by requesting raw client data delivery via free JSONP/Text proxy wrapper
+            const proxyUrl = `https://allorigins.win{encodeURIComponent(targetUrl)}`;
+
+            listElement.innerHTML = "<li class='channel-item'>Fetching channels line...</li>";
+
+            try {
+                const response = await fetch(proxyUrl);
+                if (!response.ok) throw new Error("Network response error.");
+                const json = await response.json();
+                const channels = parsePlaylist(json.contents);
+                renderInterface(channels);
+            } catch (error) {
+                console.error(error);
+                listElement.innerHTML = "<li class='channel-item' style='color:red;'>Failed to contact server playlist. Check login entries.</li>";
+            }
         }
-    }
-    function mute(){
-        vlc.audio.toggleMute();
-    }
 
-    function play(){
-        vlc.playlist.play();
-    }
+        // 2. Core Text Parsing Loop
+        function parsePlaylist(text) {
+            if (!text) return [];
+            const lines = text.split(/\r?\n/);
+            const compiledChannels = [];
+            let lastFoundName = "";
 
-    function stop(){
-        vlc.playlist.stop();
-    }
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line.startsWith("#EXTINF:")) {
+                    const commaIdx = line.lastIndexOf(",");
+                    if (commaIdx !== -1) {
+                        lastFoundName = line.substring(commaIdx + 1).trim();
+                    }
+                } else if (line.startsWith("http://") || line.startsWith("https://")) {
+                    if (lastFoundName) {
+                        compiledChannels.push({ name: lastFoundName, url: line });
+                        lastFoundName = "";
+                    }
+                }
+            }
+            return compiledChannels;
+        }
 
-    function pause(){
-        vlc.playlist.togglePause();
-    }
+        // 3. Command the Native VLC Instance to Clear and Stream raw link directly
+        function loadStream(url) {
+            try {
+                const vlc = getVLC();
+                if (vlc && vlc.playlist) {
+                    vlc.playlist.clear();
+                    // Inject raw stream URL directly into VLC Engine pipeline configuration
+                    vlc.playlist.add(url);
+                    vlc.playlist.play();
+                } else {
+                    console.error("VLC Plugin not detected or supported on this browser context.");
+                }
+            } catch (e) {
+                console.error("Error communicating with VLC Plugin: ", e);
+            }
+        }
 
-    function fullscreen(){
-        vlc.video.toggleFullscreen();
-    }
+        // 4. Render Channels to UI Layout List
+        function renderInterface(channels) {
+            listElement.innerHTML = "";
 
-    player('http://212.1.244.118/hls/1tvsd.m3u8');
-    //!-->
-</script>
+            if (channels.length === 0) {
+                listElement.innerHTML = "<li class='channel-item'>No channels parsed. Verify account status details.</li>";
+                return;
+            }
+
+            channels.forEach((channel, index) => {
+                const li = document.createElement('li');
+                li.className = 'channel-item';
+                li.textContent = channel.name;
+                
+                li.onclick = () => {
+                    document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+                    li.classList.add('active');
+                    loadStream(channel.url);
+                };
+                
+                listElement.appendChild(li);
+
+                if (index === 0) {
+                    li.classList.add('active');
+                    loadStream(channel.url);
+                }
+            });
+        }
+    </script>
 </body>
 </html>
