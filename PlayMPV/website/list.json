@@ -1,0 +1,386 @@
+[
+    {
+        "title": "电视直播",
+        "logo": "./logo/404.png",
+        "url": [
+            "https://www.lckp.top/play-with-mpv/IPTV.m3u"
+        ],
+        "category": "iptv",
+        "resolution": "超高清"
+    },
+    {
+        "title": "Bilibili",
+        "logo": "./website/logo/bilibili.png",
+        "url": [
+            "https://www.bilibili.com"
+        ],
+        "category": "anime, serial, movie, user, show",
+        "resolution": "超高清"
+    },
+    {
+        "title": "樱花动漫网",
+        "logo": "./website/logo/yhdmw.png",
+        "url": [
+            "https://www.856dm.com",
+            "http://www.ntdm8.com"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "MX动漫",
+        "logo": "./website/logo/mxdm.png",
+        "url": [
+            "https://www.mxdm.tv",
+            "https://www.mxdm9.com"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "萌番",
+        "logo": "./website/logo/mitang.png",
+        "url": [
+            "https://www.mitang.tv/"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "girigiri爱动漫",
+        "logo": "./website/logo/girigirilove.png",
+        "url": [
+            "https://anime.girigirilove.com/"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "低端影视",
+        "logo": "./website/logo/ddys.png",
+        "url": [
+            "https://ddys.art",
+            "https://ddys.pro"
+        ],
+        "category": "anime, serial, movie",
+        "resolution": "高清"
+    },
+    {
+        "title": "西瓜卡通",
+        "logo": "./website/logo/xgcartoon.png",
+        "url": [
+            "https://www.xgcartoon.com"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "次元城动漫",
+        "logo": "./website/logo/cycdm.webp",
+        "url": [
+            "https://www.cycdm01.top"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "ioleTV",
+        "logo": "./website/logo/iole.png",
+        "url": [
+            "https://www.iole.tv"
+        ],
+        "category": "anime, serial, movie",
+        "resolution": "高清"
+    },
+    {
+        "title": "JOJO",
+        "logo": "./website/logo/jojo.ico",
+        "url": [
+            "https://jiohub.top"
+        ],
+        "category": "anime, serial, movie",
+        "resolution": "高清"
+    },
+    {
+        "title": "大师兄电影网",
+        "logo": "./website/logo/dashixiong.png",
+        "url": [
+            "https://dashixiong00.com",
+            "https://dashixiong09.com",
+            "https://dashixiong90.com",
+            "https://dashixiong99.com"
+        ],
+        "category": "anime, serial, movie, show",
+        "resolution": "高清"
+    },
+    {
+        "title": "泥视频",
+        "logo": "./website/logo/nivod.png",
+        "url": [
+            "https://www.nivod.tv"
+        ],
+        "category": "anime, serial, movie, user, show",
+        "resolution": "高清"
+    },
+    {
+        "title": "片库",
+        "logo": "./website/logo/pkmkv.png",
+        "url": [
+            "https://www.pkmkv.com"
+        ],
+        "category": "anime, serial, movie, show",
+        "resolution": "高清"
+    },
+    {
+        "title": "无名小站",
+        "logo": "./website/logo/btnull.png",
+        "url": [
+            "https://www.btnull.org",
+            "https://www.btnull.to",
+            "https://www.btnull.nu",
+            "https://www.btnull.in"
+        ],
+        "category": "anime, serial, movie",
+        "resolution": "高清"
+    },
+    {
+        "title": "布丁动画",
+        "logo": "./website/logo/buding.png",
+        "url": [
+            "https://buding3.com",
+            "https://buding6.com",
+            "https://www.susudm8.com",
+            "http://susudyy.com"
+        ],
+        "category": "anime, serial, movie, show",
+        "resolution": "高清"
+    },
+    {
+        "title": "橘子动漫",
+        "logo": "./website/logo/mgnacg.png",
+        "url": [
+            "https://www.mgnacg.com"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "OmoFun",
+        "logo": "./website/logo/omofun.png",
+        "url": [
+            "https://www.omofun.top"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "迅猫动漫",
+        "logo": "./website/logo/spdcat.png",
+        "url": [
+            "https://spdcat.net"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "稀饭动漫",
+        "logo": "./website/logo/xfani.png",
+        "url": [
+            "https://dick.xfani.com"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "AnFuns",
+        "logo": "./website/logo/anfuns.png",
+        "url": [
+            "https://www.anfuns.cc"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "哔嘀影视",
+        "logo": "./website/logo/bdys.svg",
+        "url": [
+            "https://www.bdys01.com"
+        ],
+        "category": "anime, serial, movie",
+        "resolution": "高清"
+    },
+    {
+        "title": "樱花动漫",
+        "logo": "./website/logo/dm88.png",
+        "url": [
+            "http://www.dm88.me"
+        ],
+        "category": "anime",
+        "resolution": "标清"
+    },
+    {
+        "title": "吐槽弹幕网",
+        "logo": "./website/logo/tucao.png",
+        "url": [
+            "https://www.tucao.cam"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "动漫之家",
+        "logo": "./website/logo/kk151.png",
+        "url": [
+            "https://www.kk151.com"
+        ],
+        "category": "anime",
+        "resolution": "标清"
+    },
+    {
+        "title": "优质资源库",
+        "logo": "./website/logo/hdzyk.gif",
+        "url": [
+            "https://hdzyk.com",
+            "https://1080zyk1.com",
+            "https://1080zyk2.com",
+            "https://1080zyk3.com",
+            "https://1080zyk4.com",
+            "https://1080zyk5.com"
+        ],
+        "category": "anime, serial, movie, show",
+        "resolution": "标清"
+    },
+    {
+        "title": "YouTube",
+        "logo": "./website/logo/youtube.png",
+        "url": [
+            "https://www.youtube.com"
+        ],
+        "category": "anime, serial, movie, user, show",
+        "resolution": "超高清"
+    },
+    {
+        "title": "巴哈姆特",
+        "logo": "./website/logo/gamer.png",
+        "url": [
+            "https://ani.gamer.com.tw"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "海兔影院",
+        "logo": "./website/logo/haitu.webp",
+        "url": [
+            "https://www.haitu.tv"
+        ],
+        "category": "anime, serial, movie, show",
+        "resolution": "高清"
+    },
+    {
+        "title": "西瓜视频",
+        "logo": "./website/logo/ixigua.svg",
+        "url": [
+            "https://www.ixigua.com"
+        ],
+        "category": "anime, serial, movie, user, show",
+        "resolution": "高清"
+    },
+    {
+        "title": "哆啦A梦新番",
+        "logo": "./website/logo/dora-family.png",
+        "url": [
+            "https://www.dora-family.com/Resource:TV"
+        ],
+        "category": "anime",
+        "resolution": "高清"
+    },
+    {
+        "title": "AList",
+        "logo": "./website/logo/alist.svg",
+        "url": [
+            "https://alist.nn.ci/zh/guide"
+        ],
+        "category": "anime, serial, movie, user, show",
+        "resolution": "超高清"
+    },
+    {
+        "title": "OK",
+        "logo": "./website/logo/okru.png",
+        "url": [
+            "https://ok.ru/video"
+        ],
+        "category": "user",
+        "resolution": "高清"
+    },
+    {
+        "title": "Odysee",
+        "logo": "./website/logo/odysee.png",
+        "url": [
+            "https://odysee.com"
+        ],
+        "category": "user",
+        "resolution": "高清"
+    },
+    {
+        "title": "Rumble",
+        "logo": "./website/logo/rumble.svg",
+        "url": [
+            "https://rumble.com"
+        ],
+        "category": "user",
+        "resolution": "高清"
+    },
+    {
+        "title": "BitChute",
+        "logo": "./website/logo/bitchute.webp",
+        "url": [
+            "https://www.bitchute.com"
+        ],
+        "category": "user",
+        "resolution": "高清"
+    },
+    {
+        "title": "TVer",
+        "logo": "./website/logo/tver.png",
+        "url": [
+            "https://tver.jp"
+        ],
+        "category": "anime, serial, movie, user, show",
+        "resolution": "高清"
+    },
+    {
+        "title": "Twitch",
+        "logo": "./website/logo/twitch.png",
+        "url": [
+            "https://www.twitch.tv"
+        ],
+        "category": "user",
+        "resolution": "高清"
+    },
+    {
+        "title": "天空影视",
+        "logo": "./website/logo/tkznp.png",
+        "url": [
+            "https://tkznp.com/",
+            "https://www.tkznp1.com/",
+            "https://www.tkznp2.com/",
+            "https://www.tkznp3.com/",
+            "https://www.tkznp4.com/",
+            "https://www.tkznp5.com/"
+        ],
+        "category": "anime, serial, movie, show",
+        "resolution": "高清"
+    },
+    {
+        "title": "LIBVIO",
+        "logo": "./website/logo/libvio.png",
+        "url": [
+            "https://libvio.fun",
+            "https://libvio.me",
+            "https://www.libvio.me"
+        ],
+        "category": "anime, serial, movie",
+        "resolution": "高清"
+    }
+]
